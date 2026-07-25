@@ -100,7 +100,7 @@ const create_client = async (name, email, developer) => {
   const inviteToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
     expiresIn: "10m",
   });
-  const link = `${process.env.BASE_URL}update-password/${inviteToken}`;
+  const link = `${process.env.FRONTEND_BASE_URL}update-password/${inviteToken}`;
 
   await Promise.all([
     User.create({
@@ -125,7 +125,7 @@ const forget_password = async (email) => {
   const resetToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
     expiresIn: "1h",
   });
-  const link = `${process.env.BASE_URL}update-password/${resetToken}`;
+  const link = `${process.env.FRONTEND_BASE_URL}update-password/${resetToken}`;
 
   await Promise.all([
     mail(email, "Reset your password", `<h1>Click here to reset: ${link}</h1>`),

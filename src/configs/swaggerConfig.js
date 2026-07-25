@@ -14,7 +14,7 @@ const options = {
     },
     servers: [
       {
-        url: process.env.BASE_URL || "http://localhost:3000",
+        url: process.env.BACKEND_BASE_URL || "http://localhost:3000",
       },
     ],
     components: {
