@@ -1,44 +1,50 @@
 const { appError } = require("../utils/responses");
 const User = require("../models/user");
-const { mail, verifyEmail } = require("../utils/emailOptions");
+const { mail } = require("../utils/emailOptions");
 const { generateOTP, verifyOTP, password } = require("../utils/random");
 const { redis } = require("../configs/upstashRedis");
 const jwt = require("jsonwebtoken");
 const { hash, compare } = require("../utils/hash");
 
 const sign_up = async (name, email, password) => {
-  const exists = await User.exists({ email });
-  if (exists) throw new appError(400, "user already exists");
+  const exists = await User.exists({ email, verified: true });
+  if (exists) throw new appError(400, "User already exists");
+
   const hashedPassword = await hash(password);
   const { otp, hashedOTP } = generateOTP();
 
-  await mail(email, "OTP verification", `<h1>Your OTP: ${otp}</h1>`);
+  await User.findOneAndUpdate(
+    { email },
+    { email, password: hashedPassword, name },
+    { upsert: true },
+  );
 
-  await User.create({
-    email,
-    password: hashedPassword,
-    name,
-  });
+  const cooldown = await redis.get(`cooldown:${email}`);
+  if (cooldown) throw new appError(400, "Please wait before requesting again");
 
-  await redis.set(`${email}`, hashedOTP, { ex: 300 });
+  await Promise.all([
+    redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
+    mail(email, "OTP Verification", `<h1>Your OTP: ${otp}</h1>`),
+    redis.set(`cooldown:${email}`, "1", { ex: 60 }),
+  ]);
 
-  return { message: "an OTP is sent to your email to verify if it is you ." };
+  return { message: "An OTP has been sent to your email." };
 };
 
 const verify_otp = async (email, otp) => {
   const [data, user] = await Promise.all([
-    redis.get(`${email}`),
+    redis.get(`otp:${email}`),
     User.findOne({ email }),
   ]);
 
-  if (!user) throw new appError(400, "unexpected error.. try signup again");
-  if (!data) throw new appError(400, "otp expired or invalid");
+  if (!user) throw new appError(400, "Unexpected error. Please sign up again");
+  if (!data) throw new appError(400, "OTP expired or invalid");
 
   const matched = verifyOTP(otp, data);
-  if (!matched) throw new appError(400, "invalid otp");
+  if (!matched) throw new appError(400, "Invalid OTP");
 
   await Promise.all([
-    redis.del(`${email}`),
+    redis.del(`otp:${email}`),
     User.findOneAndUpdate({ email }, { verified: true }),
   ]);
 
@@ -48,71 +54,53 @@ const verify_otp = async (email, otp) => {
     { expiresIn: "7d" },
   );
 
-  return { message: "user verified!!", token };
+  return { message: "User verified", token };
 };
 
 const resend_otp = async (email) => {
   const user = await User.findOne({ email });
-  if (!user) {
-    throw new appError(400, "email not found ! register first !!");
-  }
+  if (!user) throw new appError(400, "Email not found. Please register first");
+
   const cooldown = await redis.get(`cooldown:${email}`);
-  if (cooldown) {
-    throw new appError(400, "please wait for sometime...");
-  }
+  if (cooldown) throw new appError(400, "Please wait before requesting again");
+
   const { otp, hashedOTP } = generateOTP();
   await Promise.all([
-    redis.set(`${email}`, hashedOTP, { ex: 300 }),
-    mail(email, "OTP verification", `<h1>Your OTP: ${otp}</h1>`),
+    redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
+    mail(email, "OTP Verification", `<h1>Your OTP: ${otp}</h1>`),
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
-  return {
-    message: "otp has been sent to your mail",
-  };
+
+  return { message: "OTP has been resent to your email" };
 };
 
 const log_in = async (email, password) => {
-  const exists = await User.findOne({ email });
-  if (!exists) {
-    throw new appError(400, "email not found ..kindly register yourself.");
-  }
-  if (!exists.verified) {
-    throw new appError(400, "unverified entity ! sign up recomended .");
-  }
-  const matched = await compare(password, exists.password);
-  if (!matched) {
-    throw new appError(
-      400,
-      "either password or email but something is invalid..check again !!",
-    );
-  }
+  const user = await User.findOne({ email });
+  if (!user) throw new appError(400, "Email not found. Please register first");
+  if (!user.verified)
+    throw new appError(400, "Account not verified. Sign up required");
+
+  const matched = await compare(password, user.password);
+  if (!matched) throw new appError(400, "Invalid email or password");
+
   const token = jwt.sign(
-    { _id: exists.id, role: exists.role },
+    { _id: user._id, role: user.role },
     process.env.MY_JWT_SECRET,
     { expiresIn: "7d" },
   );
-  return {
-    message: "user logged in ",
-    token,
-  };
+
+  return { message: "User logged in", token };
 };
 
 const create_client = async (name, email, developer) => {
   const exists = await User.exists({ email });
-  if (exists) {
-    throw new appError(400, "user with that email already exists");
-  }
+  if (exists) throw new appError(400, "User with that email already exists");
+
   const hashedPassword = await hash(password(8));
-
-  const inviteToken = await jwt.sign(
-    {
-      email,
-    },
-    process.env.MY_JWT_SECRET,
-    { expiresIn: "1h" },
-  );
-
-  const link = process.env.BASE_URL + "user/update-password/" + inviteToken;
+  const inviteToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
+    expiresIn: "10m",
+  });
+  const link = `${process.env.BASE_URL}update-password/${inviteToken}`;
 
   await Promise.all([
     User.create({
@@ -124,52 +112,47 @@ const create_client = async (name, email, developer) => {
     }),
     mail(
       email,
-      "PAPESEL INVITATION",
-      `<h1>you have been invited on papesel regarding your project.. follow this link :${link} . kindly login on papesel . ignore this mail if this does not belongs to you !!</h1>`,
+      "PAPESEL Invitation",
+      `<h1>You have been invited to PAPESEL. Follow this link: ${link}</h1>`,
     ),
+    redis.set(`tpt:${email}`, "1", { ex: 600 }),
   ]);
-  return {
-    message: "client created",
-  };
+
+  return { message: "Client created" };
 };
 
 const forget_password = async (email) => {
-  const resetToken = jwt.sign(
-    {
-      email,
-    },
-    process.env.MY_JWT_SECRET,
-    {
-      expiresIn: "1h",
-    },
-  );
-  const link = process.env.BASE_URL + "user/update-password/" + resetToken;
-  await mail(
-    email,
-    "Reset your password",
-    `<h1>Click here to reset: ${link}</h1>`,
-  );
-  return {
-    message: "an email is sent to you to help you reset your password !!",
-  };
+  const resetToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
+    expiresIn: "1h",
+  });
+  const link = `${process.env.BASE_URL}update-password/${resetToken}`;
+
+  await Promise.all([
+    mail(email, "Reset your password", `<h1>Click here to reset: ${link}</h1>`),
+    redis.set(`tpt:${email}`, "1", { ex: 600 }),
+  ]);
+
+  return { message: "Password reset email sent" };
 };
 
 const reset_password = async (token, password) => {
   const data = jwt.verify(token, process.env.MY_JWT_SECRET);
-  const exists = await User.findOne({ email: data.email });
-  if (!exists) {
-    throw new appError(400, "invalid email creds !");
-  }
+  const statusOK = await redis.get(`tpt:${data.email}`);
+  if (!statusOK) throw new appError(400, "Invalid request: token expired");
+
+  const user = await User.findOne({ email: data.email });
+  if (!user) throw new appError(400, "Invalid email credentials");
+
   const hashedPassword = await hash(password);
   const updateData = { password: hashedPassword };
-  if (!exists.verified) {
-    updateData.verified = true;
-  }
-  const user = await User.findByIdAndUpdate(exists._id, updateData);
-  return {
-    message: "password changed succfully",
-    user: exists._id,
-  };
+  if (!user.verified) updateData.verified = true;
+
+  const updatedUser = await User.findByIdAndUpdate(user._id, updateData, {
+    new: true,
+  });
+  await redis.del(`tpt:${data.email}`);
+
+  return { message: "Password changed successfully", user: updatedUser._id };
 };
 
 const delete_client = async (client, developer) => {
@@ -178,34 +161,20 @@ const delete_client = async (client, developer) => {
     role: "client",
     ownerDeveloper: developer,
   });
-  if (!exists) {
-    throw new appError(400, "no user exists to delete !!");
-  }
+  if (!exists) throw new appError(400, "No client found to delete");
+
   await User.findByIdAndDelete(exists._id);
-  return {
-    message: "client deleted .",
-    data: {
-      CLIENT_NAME: exists.name,
-    },
-  };
+  return { message: "Client deleted", data: { CLIENT_NAME: exists.name } };
 };
+
 const get_my_clients = async (developer) => {
   const clients = await User.find(
-    {
-      role: "client",
-      ownerDeveloper: developer,
-    },
-    {
-      name: 1,
-      email: 1,
-    },
+    { role: "client", ownerDeveloper: developer },
+    { name: 1, email: 1 },
   );
-
-  return {
-    message: "clients fetched successfully",
-    clients,
-  };
+  return { message: "Clients fetched successfully", clients };
 };
+
 module.exports = {
   sign_up,
   verify_otp,
