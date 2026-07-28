@@ -1,9 +1,9 @@
 const setCookie = (res, token) => {
   res.cookie("auth_token", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    secure: true, // 👈 hamesha true (SameSite=None ke sath Secure mandatory hai)
+    sameSite: "none", // 👈 lax se none
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 };
 
