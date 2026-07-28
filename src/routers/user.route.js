@@ -15,6 +15,7 @@ const {
 const { asyncHandler } = require("../utils/asyncHandler");
 const { userAuth } = require("../middlewares/userAuth");
 const { requireRole } = require("../middlewares/requireRole");
+const { rateLimiter } = require("../middlewares/rateLimiter");
 
 /**
  * @swagger
@@ -44,7 +45,7 @@ const { requireRole } = require("../middlewares/requireRole");
  *       400:
  *         description: User already exists
  */
-router.post("/signup", asyncHandler(signUp));
+router.post("/signup", rateLimiter("sigpup", 60, 3), asyncHandler(signUp));
 
 /**
  * @swagger
@@ -71,7 +72,7 @@ router.post("/signup", asyncHandler(signUp));
  *       400:
  *         description: Invalid or expired OTP
  */
-router.post("/verify", asyncHandler(verifyOtp));
+router.post("/verify", rateLimiter("verify", 60, 3), asyncHandler(verifyOtp));
 
 /**
  * @swagger
@@ -98,7 +99,7 @@ router.post("/verify", asyncHandler(verifyOtp));
  *       400:
  *         description: Invalid email or password
  */
-router.post("/login", asyncHandler(logIn));
+router.post("/login", rateLimiter("login", 60, 3), asyncHandler(logIn));
 
 /**
  * @swagger
@@ -135,6 +136,7 @@ router.post(
   "/create-client",
   userAuth,
   requireRole("dev"),
+  rateLimiter("create-client", 2 * 60, 3, (req) => req._id),
   asyncHandler(createClient),
 );
 
@@ -157,7 +159,11 @@ router.post(
  *       400:
  *         description: Email not found or cooldown active
  */
-router.get("/resend-otp", asyncHandler(resendOTP));
+router.get(
+  "/resend-otp",
+  rateLimiter("resend-otp", 2 * 60, 3),
+  asyncHandler(resendOTP),
+);
 
 /**
  * @swagger
@@ -179,7 +185,11 @@ router.get("/resend-otp", asyncHandler(resendOTP));
  *       200:
  *         description: Reset email sent
  */
-router.post("/forgot-password", asyncHandler(forgetPassword));
+router.post(
+  "/forgot-password",
+  rateLimiter("forgot-password", 60, 3, (req) => req.body.email),
+  asyncHandler(forgetPassword),
+);
 
 /**
  * @swagger
@@ -209,7 +219,11 @@ router.post("/forgot-password", asyncHandler(forgetPassword));
  *       400:
  *         description: Invalid or expired token
  */
-router.patch("/update-password/:token", asyncHandler(resetPassword));
+router.patch(
+  "/update-password/:token",
+  rateLimiter("update-password", 60, 3),
+  asyncHandler(resetPassword),
+);
 
 /**
  * @swagger
@@ -257,7 +271,12 @@ router.delete(
  *       401:
  *         description: Unauthorized
  */
-router.post("/log-out", userAuth, asyncHandler(logOut));
+router.post(
+  "/log-out",
+  userAuth,
+  rateLimiter("log-out", 30, 1, (req) => req.user._id),
+  asyncHandler(logOut),
+);
 
 /**
  * @swagger
@@ -279,6 +298,7 @@ router.get(
   "/my-clients",
   userAuth,
   requireRole("dev"),
+  rateLimiter("my-clients", 30, 5, (req) => req._id),
   asyncHandler(getMyClients),
 );
 

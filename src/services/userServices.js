@@ -1,6 +1,6 @@
 const { appError } = require("../utils/responses");
 const User = require("../models/user");
-const { mail } = require("../utils/emailOptions");
+const { mail, otpEmail, passwordLinkEmail } = require("../utils/emailOptions");
 const { generateOTP, verifyOTP, password } = require("../utils/random");
 const { redis } = require("../configs/upstashRedis");
 const jwt = require("jsonwebtoken");
@@ -24,7 +24,7 @@ const sign_up = async (name, email, password) => {
 
   await Promise.all([
     redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
-    mail(email, "OTP Verification", `<h1>Your OTP: ${otp}</h1>`),
+    mail(email, "Your Papesel OTP", otpEmail(name, otp)),
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
@@ -65,9 +65,10 @@ const resend_otp = async (email) => {
   if (cooldown) throw new appError(400, "Please wait before requesting again");
 
   const { otp, hashedOTP } = generateOTP();
+  const name = user.name;
   await Promise.all([
     redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
-    mail(email, "OTP Verification", `<h1>Your OTP: ${otp}</h1>`),
+    mail(email, "Your Papesel OTP", otpEmail(name, otp)),
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
@@ -112,8 +113,15 @@ const create_client = async (name, email, developer) => {
     }),
     mail(
       email,
-      "PAPESEL Invitation",
-      `<h1>You have been invited to PAPESEL. Follow this link: ${link}</h1>`,
+      "You've been invited to Papesel",
+      passwordLinkEmail({
+        name,
+        link,
+        title: "Welcome to Papesel!",
+        description:
+          "You've been invited to collaborate on a project. Click the button below to create your password and activate your account.",
+        buttonText: "Set Password",
+      }),
     ),
     redis.set(`tpt:${email}`, "1", { ex: 600 }),
   ]);
@@ -122,14 +130,34 @@ const create_client = async (name, email, developer) => {
 };
 
 const forget_password = async (email) => {
+  const user = await User.findOne({ email });
+  if (!user.verified) {
+    throw new appError(400, "email does not identified : signup to papesel .");
+  }
+  const statusOk = await redis.get(`rpl-cooldown:${email}`);
+  if (statusOk) {
+    throw new appError(400, "attempt failed : wait before cooldown .");
+  }
   const resetToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
     expiresIn: "1h",
   });
   const link = `${process.env.FRONTEND_BASE_URL}update-password/${resetToken}`;
-
+  const name = user.name;
   await Promise.all([
-    mail(email, "Reset your password", `<h1>Click here to reset: ${link}</h1>`),
+    mail(
+      email,
+      "Reset your Papesel password",
+      passwordLinkEmail({
+        name,
+        link,
+        title: "Reset your password",
+        description:
+          "We received a request to reset your password. Click the button below to choose a new password.",
+        buttonText: "Reset Password",
+      }),
+    ),
     redis.set(`tpt:${email}`, "1", { ex: 600 }),
+    redis.set(`rpl-cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
   return { message: "Password reset email sent" };

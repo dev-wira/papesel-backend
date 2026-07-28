@@ -13,6 +13,7 @@ const {
 const { asyncHandler } = require("../utils/asyncHandler");
 const { requireRole } = require("../middlewares/requireRole");
 const { userAuth } = require("../middlewares/userAuth");
+const { rateLimiter } = require("../middlewares/rateLimiter");
 
 /**
  * @swagger
@@ -55,6 +56,7 @@ router.post(
   "/create-project",
   userAuth,
   requireRole("dev"),
+  rateLimiter("create-project", 60, 5, (req) => req.user._id),
   asyncHandler(createProject),
 );
 
@@ -72,7 +74,12 @@ router.post(
  *       401:
  *         description: Unauthorized
  */
-router.get("/my-projects", userAuth, asyncHandler(getProjects));
+router.get(
+  "/my-projects",
+  userAuth,
+  rateLimiter("my-projects", 60, 5, (req) => req.user._id),
+  asyncHandler(getProjects),
+);
 
 /**
  * @swagger
@@ -112,6 +119,7 @@ router.post(
   "/add-requirement",
   userAuth,
   requireRole("client"),
+  rateLimiter("add-requirement", 60, 10, (req) => req.user._id),
   asyncHandler(addRequirement),
 );
 
@@ -159,6 +167,7 @@ router.patch(
   "/update-requirement/:requirement",
   userAuth,
   requireRole("client"),
+  rateLimiter("update-requirement", 60, 10, (req) => req.user._id),
   asyncHandler(updateRequirement),
 );
 
@@ -187,6 +196,7 @@ router.patch(
 router.get(
   "/get-requirements/:project",
   userAuth,
+  rateLimiter("get-requirements", 60, 10, (req) => req.user._id),
   asyncHandler(getRequirements),
 );
 
@@ -215,6 +225,7 @@ router.get(
 router.get(
   "/get-requirement-versions/:requirement",
   userAuth,
+  rateLimiter("get-requirement-versions", 60, 10, (req) => req.user._id),
   asyncHandler(getRequirementVersions),
 );
 
@@ -256,6 +267,7 @@ router.patch(
   "/review-requirement/:requirement",
   userAuth,
   requireRole("dev"),
+  rateLimiter("review-requirement", 60, 10, (req) => req.user._id),
   asyncHandler(reviewRequirement),
 );
 
@@ -282,6 +294,7 @@ router.patch(
 router.get(
   "/get-pending-requirements/:project",
   userAuth,
+  rateLimiter("get-pending-requirements", 60, 10, (req) => req.user._id),
   asyncHandler(getPendingRequirements),
 );
 
