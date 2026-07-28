@@ -3,7 +3,7 @@ const { validateField } = require("../validators/fieldValidation");
 const { appError } = require("./responses");
 const axios = require("axios");
 
-exports.mail = async (to, subject, htmlContent) => {
+const mail = async (to, subject, htmlContent) => {
   await axios.post(
     "https://api.brevo.com/v3/smtp/email",
     {
@@ -21,7 +21,7 @@ exports.mail = async (to, subject, htmlContent) => {
   );
 };
 
-exports.verifyEmail = (email) => {
+const verifyEmail = (email) => {
   validateField(email, "email is required");
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const isValidEmail = emailRegex.test(email);
@@ -201,4 +201,4 @@ This is an automated email. Please do not reply.<br><br>
 `;
 };
 
-module.exports = { passwordLinkEmail, otpEmail };
+module.exports = { passwordLinkEmail, otpEmail, mail, verifyEmail };
