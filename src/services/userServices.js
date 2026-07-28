@@ -131,6 +131,12 @@ const create_client = async (name, email, developer) => {
 
 const forget_password = async (email) => {
   const user = await User.findOne({ email });
+  if (!user) {
+    throw new appError(
+      400,
+      "user with the email not found . kindly register yourself .",
+    );
+  }
   if (!user.verified) {
     throw new appError(400, "email does not identified : signup to papesel .");
   }
