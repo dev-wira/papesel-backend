@@ -204,7 +204,7 @@ const delete_client = async (client, developer) => {
 const get_my_clients = async (developer) => {
   const clients = await User.find(
     { role: "client", ownerDeveloper: developer },
-    { name: 1, email: 1 },
+    { name: 1, email: 1, verified: 1 },
   );
   return { message: "Clients fetched successfully", clients };
 };

@@ -136,7 +136,7 @@ router.post(
   "/create-client",
   userAuth,
   requireRole("dev"),
-  rateLimiter("create-client", 2 * 60, 3, (req) => req._id),
+  rateLimiter("create-client", 2 * 60, 5, (req) => req._id),
   asyncHandler(createClient),
 );
 
@@ -254,6 +254,7 @@ router.delete(
   "/delete-client/:client",
   userAuth,
   requireRole("dev"),
+  rateLimiter("delete-client", 60, 10, (req) => req._id),
   asyncHandler(deleteClient),
 );
 
@@ -298,7 +299,7 @@ router.get(
   "/my-clients",
   userAuth,
   requireRole("dev"),
-  rateLimiter("my-clients", 30, 5, (req) => req._id),
+  rateLimiter("my-clients", 40, 20, (req) => req._id),
   asyncHandler(getMyClients),
 );
 
