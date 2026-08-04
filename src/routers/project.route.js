@@ -81,10 +81,9 @@ router.get(
   rateLimiter("my-projects", 60, 30, (req) => req.user._id),
   asyncHandler(getProjects),
 );
-
 /**
  * @swagger
- * /project/my-client-projects:
+ * /project/my-client-projects/{client}:
  *   get:
  *     summary: Get all projects for a specific client
  *     description: Returns every project belonging to a client invited by the authenticated developer. Verifies the client belongs to the requesting dev before returning any project data.
@@ -93,7 +92,7 @@ router.get(
  *     security:
  *       - cookieAuth: []
  *     parameters:
- *       - in: query
+ *       - in: path
  *         name: client
  *         required: true
  *         schema:
@@ -126,8 +125,9 @@ router.get(
  *         description: Rate limit exceeded (max 30 requests per 60 seconds per user).
  *     operationId: getMyClientProjects
  */
+
 router.get(
-  "/my-client-projects:client",
+  "/my-client-projects/:client",
   userAuth,
   requireRole("dev"),
   rateLimiter("my-client-projects", 60, 30, (req) => req.user._id),
@@ -349,13 +349,6 @@ router.get(
   userAuth,
   rateLimiter("get-pending-requirements", 60, 30, (req) => req.user._id),
   asyncHandler(getPendingRequirements),
-);
-
-router.get(
-  "/get-projects-by-client/:client",
-  protect, // your existing auth middleware — swap to actual name
-  restrictTo("dev"), // your existing role-check middleware — swap to actual name
-  getProjectsByClient,
 );
 
 module.exports = router;
