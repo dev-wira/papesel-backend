@@ -9,6 +9,7 @@ const {
   reviewRequirement,
   getPendingRequirements,
   getProjects,
+  getMyClientProjects,
 } = require("../controllers/project.controller");
 const { asyncHandler } = require("../utils/asyncHandler");
 const { requireRole } = require("../middlewares/requireRole");
@@ -79,6 +80,58 @@ router.get(
   userAuth,
   rateLimiter("my-projects", 60, 30, (req) => req.user._id),
   asyncHandler(getProjects),
+);
+
+/**
+ * @swagger
+ * /project/my-client-projects:
+ *   get:
+ *     summary: Get all projects for a specific client
+ *     description: Returns every project belonging to a client invited by the authenticated developer. Verifies the client belongs to the requesting dev before returning any project data.
+ *     tags:
+ *       - Project
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: client
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The MongoDB ObjectId of the client whose projects should be fetched.
+ *     responses:
+ *       200:
+ *         description: Projects fetched successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: Projects fetched successfully.
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *       400:
+ *         description: Missing or invalid client id.
+ *       401:
+ *         description: Not authenticated.
+ *       403:
+ *         description: Authenticated user is not a developer.
+ *       404:
+ *         description: No client found with this id under the authenticated developer's account.
+ *       429:
+ *         description: Rate limit exceeded (max 30 requests per 60 seconds per user).
+ *     operationId: getMyClientProjects
+ */
+router.get(
+  "/my-client-projects:client",
+  userAuth,
+  requireRole("dev"),
+  rateLimiter("my-client-projects", 60, 30, (req) => req.user._id),
+  asyncHandler(getMyClientProjects),
 );
 
 /**
@@ -296,6 +349,13 @@ router.get(
   userAuth,
   rateLimiter("get-pending-requirements", 60, 30, (req) => req.user._id),
   asyncHandler(getPendingRequirements),
+);
+
+router.get(
+  "/get-projects-by-client/:client",
+  protect, // your existing auth middleware — swap to actual name
+  restrictTo("dev"), // your existing role-check middleware — swap to actual name
+  getProjectsByClient,
 );
 
 module.exports = router;

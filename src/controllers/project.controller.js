@@ -8,6 +8,7 @@ const {
   get_pending_requirements,
   get_dev_projects,
   get_client_projects,
+  get_projects_by_client,
 } = require("../services/projectServices");
 const {
   createProjectValidation,
@@ -38,6 +39,16 @@ const getProjects = async (req, res) => {
     ? await get_dev_projects(_id)
     : await get_client_projects(_id);
   return success(res, 200, "project fetched successfully !!", projects);
+};
+
+const getMyClientProjects = async (req, res) => {
+  const client = req.params.client;
+  validateId(client, "message invalid client id ");
+  const { message, status, data } = await get_projects_by_client(
+    client,
+    req.user._id,
+  );
+  return success(res, status, message, data);
 };
 
 const addRequirement = async (req, res) => {
@@ -115,4 +126,5 @@ module.exports = {
   reviewRequirement,
   getPendingRequirements,
   getProjects,
+  getMyClientProjects,
 };

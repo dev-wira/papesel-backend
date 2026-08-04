@@ -7,6 +7,7 @@ const { ObjectId } = require("mongodb");
 
 const create_project = async (name, client, createdBy, description) => {
   const user = await User.findOne({ _id: client, role: "client" });
+  const exists = await Project.findOne({ client });
   if (!user) {
     throw new appError(400, "no such client exists !! create one .");
   }
@@ -15,6 +16,12 @@ const create_project = async (name, client, createdBy, description) => {
   }
   if (!user.ownerDeveloper || !user.ownerDeveloper.equals(createdBy)) {
     throw new appError(403, "the client does not belong to you .");
+  }
+  if (exixts) {
+    throw new appError(
+      400,
+      "only one project creation is allowed under beta version..",
+    );
   }
   return await Project.create({
     name,
@@ -151,6 +158,18 @@ const get_pending_requirements = async (project, userId) => {
 
   return await Requirement.find({ project, status: "pending" });
 };
+const get_projects_by_client = async (client, ownerDeveloper) => {
+  const user = await User.findOne({ _id: client, ownerDeveloper });
+  if (!user) {
+    throw new appError(404, "No client found with this ID under your account.");
+  }
+  const projects = await Project.find({ client: user._id });
+  return {
+    message: "Projects fetched successfully.",
+    status: 200,
+    data: projects,
+  };
+};
 module.exports = {
   create_project,
   add_requirement,
@@ -161,4 +180,5 @@ module.exports = {
   get_pending_requirements,
   get_dev_projects,
   get_client_projects,
+  get_projects_by_client,
 };
