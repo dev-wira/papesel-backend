@@ -17,7 +17,7 @@ const create_project = async (name, client, createdBy, description) => {
   if (!user.ownerDeveloper || !user.ownerDeveloper.equals(createdBy)) {
     throw new appError(403, "the client does not belong to you .");
   }
-  if (exixts) {
+  if (exists) {
     throw new appError(
       400,
       "only one project creation is allowed under beta version..",
