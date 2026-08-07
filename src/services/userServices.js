@@ -54,7 +54,7 @@ const verify_otp = async (email, otp) => {
     { expiresIn: "7d" },
   );
 
-  return { message: "User verified", token };
+  return { message: "User verified", role: user.role };
 };
 
 const resend_otp = async (email) => {
@@ -90,7 +90,7 @@ const log_in = async (email, password) => {
     { expiresIn: "7d" },
   );
 
-  return { message: "User logged in", token };
+  return { message: "User logged in", role: user.role };
 };
 
 const create_client = async (name, email, developer) => {

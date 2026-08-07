@@ -30,9 +30,9 @@ const signUp = async (req, res) => {
 const verifyOtp = async (req, res) => {
   verifyOTPValidation(req.body);
   const { email, code } = req.body;
-  const { token, message } = await verify_otp(email, code);
+  const { token, message, role } = await verify_otp(email, code);
   setCookie(res, token);
-  return success(res, 200, message, { role: token.role });
+  return success(res, 200, message, { role });
 };
 
 const logIn = async (req, res) => {
@@ -41,7 +41,7 @@ const logIn = async (req, res) => {
   const result = await log_in(email, password);
   setCookie(res, result.token);
   return success(res, 200, result.message, {
-    role: result.token.role,
+    role: result.role,
   });
 };
 
