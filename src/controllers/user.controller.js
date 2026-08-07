@@ -27,6 +27,15 @@ const signUp = async (req, res) => {
   return success(res, 201, user.message, {});
 };
 
+const getMe = async (req, res) => {
+  res.status(200).json({
+    message: "Current user fetched",
+    data: {
+      role: req.user.role,
+    },
+  });
+};
+
 const verifyOtp = async (req, res) => {
   verifyOTPValidation(req.body);
   const { email, code } = req.body;
@@ -111,4 +120,5 @@ module.exports = {
   resendOTP,
   deleteClient,
   getMyClients,
+  getMe,
 };

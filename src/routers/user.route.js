@@ -140,6 +140,8 @@ router.post(
   asyncHandler(createClient),
 );
 
+router.get("/me", userAuth, getMe);
+
 /**
  * @swagger
  * /user/resend-otp:
