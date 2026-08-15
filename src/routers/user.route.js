@@ -11,6 +11,7 @@ const {
   deleteClient,
   logOut,
   getMyClients,
+  getMe,
 } = require("../controllers/user.controller");
 const { asyncHandler } = require("../utils/asyncHandler");
 const { userAuth } = require("../middlewares/userAuth");
