@@ -19,6 +19,7 @@ const {
 const { setCookie } = require("../utils/cookieHandler");
 const { verifyEmail } = require("../utils/emailOptions");
 const { validateField, validateId } = require("../validators/fieldValidation");
+const User = require("../models/user");
 
 const signUp = async (req, res) => {
   signUpValidation(req.body);
@@ -28,11 +29,11 @@ const signUp = async (req, res) => {
 };
 
 const getMe = async (req, res) => {
-  res.status(200).json({
-    message: "Current user fetched",
-    data: {
-      role: req.user.role,
-    },
+  const user = await User.findOne({ _id: req.user._id });
+  return success(res, 200, "Current user fetched", {
+    role: req.user.role,
+    name: user.name,
+    email: user.email,
   });
 };
 
