@@ -46,7 +46,12 @@ const { rateLimiter } = require("../middlewares/rateLimiter");
  *       400:
  *         description: User already exists
  */
-router.post("/signup", rateLimiter("sigpup", 60, 3), asyncHandler(signUp));
+router.post(
+  "/signup",
+  rateLimiter("signup", 60, 3, (req) => req.body.email),
+  rateLimiter("sigpup", 60, 3),
+  asyncHandler(signUp),
+);
 
 /**
  * @swagger

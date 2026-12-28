@@ -16,7 +16,7 @@ const {
   updateRequirementValidation,
   reviewRequirementValidation,
 } = require("../validators/projectValidator");
-const { success, appError } = require("../utils/responses");
+const { success } = require("../utils/responses");
 const { validateId } = require("../validators/fieldValidation");
 
 const createProject = async (req, res) => {
@@ -26,7 +26,7 @@ const createProject = async (req, res) => {
   validateId(createdBy, "cred error !!");
   const project = await create_project(name, client, createdBy, description);
   return success(res, 201, "project created", {
-    project_id: project._id,
+    project_id: project.id,
     project_name: project.name,
   });
 };
@@ -61,11 +61,11 @@ const addRequirement = async (req, res) => {
     req.user._id,
   );
   return success(res, 201, "requirement added..", {
-    _id: requirement._id,
+    id: requirement.id,
   });
 };
 const updateRequirement = async (req, res) => {
-  updateRequirementValidation(req.body);
+  updateRequirementValidation(req);
   const { requirement } = req.params;
   const { title, description } = req.body;
   const updated = await update_requirement(
@@ -75,7 +75,7 @@ const updateRequirement = async (req, res) => {
     req.user._id,
   );
   return success(res, 200, "requirement updated..", {
-    _id: updated._id,
+    id: updated.id,
     title: updated.title,
   });
 };
@@ -99,19 +99,30 @@ const getRequirementVersions = async (req, res) => {
 const reviewRequirement = async (req, res) => {
   reviewRequirementValidation(req);
   const { requirement } = req.params;
-  const { status } = req.body;
-  const reviewed = await review_requirement(requirement, status, req.user._id);
+  const { status, reviewNote } = req.body;
+  const reviewed = await review_requirement(
+    requirement,
+    status,
+    req.user._id,
+    reviewNote,
+  );
   return success(res, 200, "requirement reviewed", {
-    _id: reviewed._id,
+    id: reviewed.id,
     title: reviewed.title,
     status,
+    reviewNote,
   });
 };
 
 const getPendingRequirements = async (req, res) => {
   const { project } = req.params;
-  validateId(project, "invalid project !!");
+
+  if (project !== "all") {
+    validateId(project, "invalid project !!");
+  }
+
   const requirements = await get_pending_requirements(project, req.user._id);
+
   return success(res, 200, "pending requirements fetched", {
     requirements,
   });

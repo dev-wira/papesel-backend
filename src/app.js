@@ -18,6 +18,8 @@ app.use(
 );
 
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.set("trust proxy", 1); // Render pe rate limit ko real IP mile
+app.get("/api-docs.json", (req, res) => res.json(swaggerSpec));
 
 // Middleware
 app.use(express.json());

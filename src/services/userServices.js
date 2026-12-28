@@ -1,5 +1,5 @@
 const { appError } = require("../utils/responses");
-const User = require("../models/user");
+const { prisma } = require("../configs/db");
 const { mail, otpEmail, passwordLinkEmail } = require("../utils/emailOptions");
 const { generateOTP, verifyOTP, password } = require("../utils/random");
 const { redis } = require("../configs/upstashRedis");
@@ -7,20 +7,19 @@ const jwt = require("jsonwebtoken");
 const { hash, compare } = require("../utils/hash");
 
 const sign_up = async (name, email, password) => {
-  const exists = await User.exists({ email, verified: true });
+  const exists = await prisma.user.findUnique({
+    where: { email: email, verified: true },
+  });
   if (exists) throw new appError(400, "User already exists");
 
   const hashedPassword = await hash(password);
   const { otp, hashedOTP } = generateOTP();
 
-  await User.findOneAndUpdate(
-    { email },
-    { email, password: hashedPassword, name },
-    { upsert: true },
-  );
-
-  const cooldown = await redis.get(`cooldown:${email}`);
-  if (cooldown) throw new appError(400, "Please wait before requesting again");
+  await prisma.user.upsert({
+    where: { email },
+    update: { password: hashedPassword, name },
+    create: { name, email, password: hashedPassword },
+  });
 
   await Promise.all([
     redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
@@ -28,28 +27,34 @@ const sign_up = async (name, email, password) => {
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
-  return { message: "An OTP has been sent to your email." };
+  return {
+    message: "An OTP has been sent to your email to verify if it is you .",
+  };
 };
 
 const verify_otp = async (email, otp) => {
   const [data, user] = await Promise.all([
     redis.get(`otp:${email}`),
-    User.findOne({ email }),
+    prisma.user.findUnique({ where: { email } }),
   ]);
 
   if (!user) throw new appError(400, "Unexpected error. Please sign up again");
-  if (!data) throw new appError(400, "OTP expired or invalid");
+  if (!data) throw new appError(400, "OTP is  expired or invalid");
 
   const matched = verifyOTP(otp, data);
-  if (!matched) throw new appError(400, "Invalid OTP");
+  if (!matched)
+    throw new appError(
+      400,
+      "the otp you have entered is invalid please request another .",
+    );
 
   await Promise.all([
     redis.del(`otp:${email}`),
-    User.findOneAndUpdate({ email }, { verified: true }),
+    prisma.user.update({ where: { email }, data: { verified: true } }),
   ]);
 
   const token = jwt.sign(
-    { _id: user._id, role: user.role },
+    { _id: user.id, role: user.role },
     process.env.MY_JWT_SECRET,
     { expiresIn: "7d" },
   );
@@ -58,7 +63,7 @@ const verify_otp = async (email, otp) => {
 };
 
 const resend_otp = async (email) => {
-  const user = await User.findOne({ email });
+  const user = await prisma.user.findUnique({ where: { email } });
   if (!user) throw new appError(400, "Email not found. Please register first");
 
   const cooldown = await redis.get(`cooldown:${email}`);
@@ -76,7 +81,7 @@ const resend_otp = async (email) => {
 };
 
 const log_in = async (email, password) => {
-  const user = await User.findOne({ email });
+  const user = await prisma.user.findUnique({ where: { email } });
   if (!user) throw new appError(400, "Email not found. Please register first");
   if (!user.verified)
     throw new appError(400, "Account not verified. Sign up required");
@@ -85,7 +90,7 @@ const log_in = async (email, password) => {
   if (!matched) throw new appError(400, "Invalid email or password");
 
   const token = jwt.sign(
-    { _id: user._id, role: user.role },
+    { _id: user.id, role: user.role },
     process.env.MY_JWT_SECRET,
     { expiresIn: "7d" },
   );
@@ -94,7 +99,7 @@ const log_in = async (email, password) => {
 };
 
 const create_client = async (name, email, developer) => {
-  const exists = await User.exists({ email });
+  const exists = await prisma.user.findUnique({ where: { email } });
   if (exists) throw new appError(400, "User with that email already exists");
 
   const hashedPassword = await hash(password(8));
@@ -104,12 +109,14 @@ const create_client = async (name, email, developer) => {
   const link = `${process.env.FRONTEND_BASE_URL}update-password/${inviteToken}`;
 
   await Promise.all([
-    User.create({
-      name,
-      email,
-      role: "client",
-      password: hashedPassword,
-      ownerDeveloper: developer,
+    prisma.user.create({
+      data: {
+        name,
+        email,
+        role: "client",
+        password: hashedPassword,
+        ownerDeveloper: developer,
+      },
     }),
     mail(
       email,
@@ -130,7 +137,7 @@ const create_client = async (name, email, developer) => {
 };
 
 const forget_password = async (email) => {
-  const user = await User.findOne({ email });
+  const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     throw new appError(
       400,
@@ -174,38 +181,49 @@ const reset_password = async (token, password) => {
   const statusOK = await redis.get(`tpt:${data.email}`);
   if (!statusOK) throw new appError(400, "Invalid request: token expired");
 
-  const user = await User.findOne({ email: data.email });
+  const user = await prisma.user.findUnique({ where: { email: data.email } });
   if (!user) throw new appError(400, "Invalid email credentials");
 
   const hashedPassword = await hash(password);
   const updateData = { password: hashedPassword };
   if (!user.verified) updateData.verified = true;
 
-  const updatedUser = await User.findByIdAndUpdate(user._id, updateData, {
-    new: true,
+  const updatedUser = await prisma.user.update({
+    where: { email: data.email },
+    data: updateData,
   });
   await redis.del(`tpt:${data.email}`);
 
-  return { message: "Password changed successfully", user: updatedUser._id };
+  return { message: "Password changed successfully", user: updatedUser.id };
 };
 
 const delete_client = async (client, developer) => {
-  const exists = await User.findOne({
-    _id: client,
-    role: "client",
-    ownerDeveloper: developer,
+  const exists = await prisma.user.findUnique({
+    where: {
+      id: client,
+      role: "client",
+      ownerDeveloper: developer,
+    },
   });
   if (!exists) throw new appError(400, "No client found to delete");
 
-  await User.findByIdAndDelete(exists._id);
+  await prisma.user.delete({ where: { id: exists.id } });
   return { message: "Client deleted", data: { CLIENT_NAME: exists.name } };
 };
 
 const get_my_clients = async (developer) => {
-  const clients = await User.find(
-    { role: "client", ownerDeveloper: developer },
-    { name: 1, email: 1, verified: 1 },
-  );
+  const clients = await prisma.user.findMany({
+    where: {
+      role: "client",
+      ownerDeveloper: developer,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verified: true,
+    },
+  });
   return { message: "Clients fetched successfully", clients };
 };
 

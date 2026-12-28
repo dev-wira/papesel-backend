@@ -4,6 +4,9 @@ const { appError } = require("../utils/responses");
 const rateLimiter = (prefix, window, limit, keyGenerator = (req) => req.ip) => {
   return async (req, res, next) => {
     try {
+      if (process.env.RATE_LIMITING === "no") {
+        return next();
+      }
       const identifier = keyGenerator(req);
       const key = `rl:${prefix}:${identifier}`;
 

@@ -19,7 +19,7 @@ const {
 const { setCookie } = require("../utils/cookieHandler");
 const { verifyEmail } = require("../utils/emailOptions");
 const { validateField, validateId } = require("../validators/fieldValidation");
-const User = require("../models/user");
+const prisma = require("../configs/db");
 
 const signUp = async (req, res) => {
   signUpValidation(req.body);
@@ -29,7 +29,9 @@ const signUp = async (req, res) => {
 };
 
 const getMe = async (req, res) => {
-  const user = await User.findOne({ _id: req.user._id });
+  const user = await prisma.prisma.user.findUnique({
+    where: { id: req.user._id },
+  });
   return success(res, 200, "Current user fetched", {
     role: req.user.role,
     name: user.name,

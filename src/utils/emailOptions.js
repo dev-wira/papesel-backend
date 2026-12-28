@@ -1,4 +1,3 @@
-const { validate } = require("../models/user");
 const { validateField } = require("../validators/fieldValidation");
 const { appError } = require("./responses");
 const axios = require("axios");
