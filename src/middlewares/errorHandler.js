@@ -1,14 +1,33 @@
-const errorHandler = (error, req, res, next) => {
-  const status = error.status || 500;
+const { appError } = require("../utils/responses");
 
-  if (status >= 500) {
-    console.log(req.method, req.originalUrl, req.body);
-    console.log(error.stack);
+const errorHandler = (error, req, res, next) => {
+  let status = 500;
+  let message = "Internal Server Error";
+
+  if (error instanceof appError) {
+    status = error.status;
+    message = error.message;
+  } else if (["JsonWebTokenError", "TokenExpiredError"].includes(error.name)) {
+    status = 400;
+    message = "Invalid or expired token";
+  } else if (error.type === "entity.parse.failed") {
+    status = 400;
+    message = "Invalid JSON body";
   }
 
-  res.status(status).json({
-    message: status >= 500 ? "Internal Server Error" : error.message,
-  });
+  if (status >= 500) {
+    console.error(req.method, req.baseUrl + (req.route?.path ?? ""));
+    console.error(error.stack);
+    if (error.isAxiosError) {
+      console.error(
+        "External API:",
+        error.response?.status,
+        error.response?.data,
+      );
+    }
+  }
+
+  res.status(status).json({ success: false, message });
 };
 
 module.exports = errorHandler;

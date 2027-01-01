@@ -1,19 +1,22 @@
 const { appError } = require("../utils/responses");
 const { prisma } = require("../configs/db");
-const { mail, otpEmail, passwordLinkEmail } = require("../utils/emailOptions");
-const { generateOTP, verifyOTP, password } = require("../utils/random");
+const {
+  mail,
+  passwordLinkEmail,
+  verificationEmail,
+} = require("../utils/emailOptions");
+const { password } = require("../utils/random");
 const { redis } = require("../configs/upstashRedis");
 const jwt = require("jsonwebtoken");
-const { hash, compare } = require("../utils/hash");
+const { hash, compare, randomSha256, sha256 } = require("../utils/hash");
 
 const sign_up = async (name, email, password) => {
-  const exists = await prisma.user.findUnique({
-    where: { email: email, verified: true },
+  const exists = await prisma.user.findFirst({
+    where: { email, OR: [{ verified: true }, { role: "client" }] },
   });
   if (exists) throw new appError(400, "User already exists");
 
   const hashedPassword = await hash(password);
-  const { otp, hashedOTP } = generateOTP();
 
   await prisma.user.upsert({
     where: { email },
@@ -21,63 +24,61 @@ const sign_up = async (name, email, password) => {
     create: { name, email, password: hashedPassword },
   });
 
+  const { token, hashedToken } = randomSha256(32);
+  const link = `${process.env.FRONTEND_BASE_URL}/user/${token}`;
+
   await Promise.all([
-    redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
-    mail(email, "Your Papesel OTP", otpEmail(name, otp)),
+    redis.set(`verification-link:${hashedToken}`, email, { ex: 300 }),
+    mail(email, "Papesel account verification", verificationEmail(name, link)),
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
   return {
-    message: "An OTP has been sent to your email to verify if it is you .",
+    message: "A link has been sent to your email to verify if it is you .",
   };
 };
 
-const verify_otp = async (email, otp) => {
-  const [data, user] = await Promise.all([
-    redis.get(`otp:${email}`),
-    prisma.user.findUnique({ where: { email } }),
-  ]);
+const verify = async (token) => {
+  const email = await redis.getdel(`verification-link:${sha256(token)}`);
+  if (!email) throw new appError(400, "link is expired or invalid");
 
+  const user = await prisma.user.findUnique({ where: { email, role: "dev" } });
   if (!user) throw new appError(400, "Unexpected error. Please sign up again");
-  if (!data) throw new appError(400, "OTP is  expired or invalid");
-
-  const matched = verifyOTP(otp, data);
-  if (!matched)
-    throw new appError(
-      400,
-      "the otp you have entered is invalid please request another .",
-    );
 
   await Promise.all([
-    redis.del(`otp:${email}`),
     prisma.user.update({ where: { email }, data: { verified: true } }),
   ]);
 
-  const token = jwt.sign(
+  const jwtToken = jwt.sign(
     { _id: user.id, role: user.role },
     process.env.MY_JWT_SECRET,
     { expiresIn: "7d" },
   );
 
-  return { message: "User verified", role: user.role, token };
+  return { message: "User verified", role: user.role, token: jwtToken };
 };
 
-const resend_otp = async (email) => {
-  const user = await prisma.user.findUnique({ where: { email } });
+const resend_verification_link = async (email) => {
+  const user = await prisma.user.findUnique({ where: { email, role: "dev" } });
   if (!user) throw new appError(400, "Email not found. Please register first");
 
   const cooldown = await redis.get(`cooldown:${email}`);
   if (cooldown) throw new appError(400, "Please wait before requesting again");
 
-  const { otp, hashedOTP } = generateOTP();
+  const { token, hashedToken } = randomSha256(32);
   const name = user.name;
+  const link = `${process.env.FRONTEND_BASE_URL}/user/${token}`;
   await Promise.all([
-    redis.set(`otp:${email}`, hashedOTP, { ex: 300 }),
-    mail(email, "Your Papesel OTP", otpEmail(name, otp)),
+    redis.set(`verification-link:${hashedToken}`, email, { ex: 300 }),
+    mail(
+      email,
+      "Resent : Papesel account verification",
+      verificationEmail(name, link),
+    ),
     redis.set(`cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
-  return { message: "OTP has been resent to your email" };
+  return { message: "link has been resent to your email" };
 };
 
 const log_in = async (email, password) => {
@@ -103,10 +104,8 @@ const create_client = async (name, email, developer) => {
   if (exists) throw new appError(400, "User with that email already exists");
 
   const hashedPassword = await hash(password(8));
-  const inviteToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
-    expiresIn: "10m",
-  });
-  const link = `${process.env.FRONTEND_BASE_URL}update-password/${inviteToken}`;
+  const inviteToken = randomSha256(32);
+  const link = `${process.env.FRONTEND_BASE_URL}/update-password/${inviteToken.token}`;
 
   await Promise.all([
     prisma.user.create({
@@ -130,7 +129,7 @@ const create_client = async (name, email, developer) => {
         buttonText: "Set Password",
       }),
     ),
-    redis.set(`tpt:${email}`, "1", { ex: 600 }),
+    redis.set(`reset-password:${inviteToken.hashedToken}`, email, { ex: 600 }),
   ]);
 
   return { message: "Client created" };
@@ -151,10 +150,8 @@ const forget_password = async (email) => {
   if (statusOk) {
     throw new appError(400, "attempt failed : wait before cooldown .");
   }
-  const resetToken = jwt.sign({ email }, process.env.MY_JWT_SECRET, {
-    expiresIn: "1h",
-  });
-  const link = `${process.env.FRONTEND_BASE_URL}update-password/${resetToken}`;
+  const resetToken = randomSha256(32);
+  const link = `${process.env.FRONTEND_BASE_URL}/update-password/${resetToken.token}`;
   const name = user.name;
   await Promise.all([
     mail(
@@ -169,7 +166,7 @@ const forget_password = async (email) => {
         buttonText: "Reset Password",
       }),
     ),
-    redis.set(`tpt:${email}`, "1", { ex: 600 }),
+    redis.set(`reset-password:${resetToken.hashedToken}`, email, { ex: 600 }),
     redis.set(`rpl-cooldown:${email}`, "1", { ex: 60 }),
   ]);
 
@@ -177,22 +174,21 @@ const forget_password = async (email) => {
 };
 
 const reset_password = async (token, password) => {
-  const data = jwt.verify(token, process.env.MY_JWT_SECRET);
-  const statusOK = await redis.get(`tpt:${data.email}`);
-  if (!statusOK) throw new appError(400, "Invalid request: token expired");
+  const hashedToken = sha256(token);
+  const email = await redis.getdel(`reset-password:${hashedToken}`);
+  if (!email) throw new appError(400, "Invalid request: token expired");
 
-  const user = await prisma.user.findUnique({ where: { email: data.email } });
-  if (!user) throw new appError(400, "Invalid email credentials");
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) throw new appError(400, "email not found");
 
   const hashedPassword = await hash(password);
   const updateData = { password: hashedPassword };
   if (!user.verified) updateData.verified = true;
 
   const updatedUser = await prisma.user.update({
-    where: { email: data.email },
+    where: { email },
     data: updateData,
   });
-  await redis.del(`tpt:${data.email}`);
 
   return { message: "Password changed successfully", user: updatedUser.id };
 };
@@ -229,10 +225,10 @@ const get_my_clients = async (developer) => {
 
 module.exports = {
   sign_up,
-  verify_otp,
+  verify,
   create_client,
   log_in,
-  resend_otp,
+  resend_verification_link,
   forget_password,
   reset_password,
   delete_client,

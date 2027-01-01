@@ -3,21 +3,26 @@ const { appError } = require("./responses");
 const axios = require("axios");
 
 const mail = async (to, subject, htmlContent) => {
-  await axios.post(
-    "https://api.brevo.com/v3/smtp/email",
-    {
-      sender: { email: "papeselorg@gmail.com", name: "Papesel" },
-      to: [{ email: to }],
-      subject,
-      htmlContent,
-    },
-    {
-      headers: {
-        "api-key": process.env.BREVO_API_KEY,
-        "Content-Type": "application/json",
+  try {
+    await axios.post(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        sender: { email: "papeselorg@gmail.com", name: "Papesel" },
+        to: [{ email: to }],
+        subject,
+        htmlContent,
       },
-    },
-  );
+      {
+        headers: {
+          "api-key": process.env.BREVO_API_KEY,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+  } catch (err) {
+    console.log("BREVO:", err.response?.status, err.response?.data);
+    throw err;
+  }
 };
 
 const verifyEmail = (email) => {
@@ -29,14 +34,14 @@ const verifyEmail = (email) => {
   }
 };
 
-const otpEmail = (name, otp) => {
+const verificationEmail = (name, link) => {
   return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Papesel OTP</title>
+<title>Verify your Papesel account </title>
 </head>
 
 <body style="margin:0;padding:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;">
@@ -64,27 +69,26 @@ Hello <strong>${name}</strong>,
 
 <p style="margin:24px 0;font-size:16px;line-height:1.8;">
 We received a request to sign in to your <strong>Papesel</strong> account.
-Use the One-Time Password below to continue.
+Click on the link below to continue.
 </p>
 
 <div style="text-align:center;margin:35px 0;">
 <div style="display:inline-block;padding:18px 40px;border:2px dashed #d6d6d6;border-radius:10px;background:#fafafa;font-size:34px;font-weight:bold;letter-spacing:8px;color:#111827;">
-${otp}
+${link}
 </div>
 </div>
 
 <p style="font-size:15px;line-height:1.8;">
-This OTP is valid for a short time only.
+This link is valid for a short time only.
 Please use it before it expires.
 </p>
 
 <p style="font-size:15px;line-height:1.8;">
-<b>Never share this OTP with anyone.</b>
-Papesel will never ask for your OTP through email, phone, or chat.
+<b>Never share this link with anyone.</b>
 </p>
 
 <p style="font-size:15px;line-height:1.8;">
-If you didn't request this OTP, simply ignore this email.
+If you didn't request this link , you can safely ignore this email.
 Your account remains secure.
 </p>
 
@@ -200,4 +204,4 @@ This is an automated email. Please do not reply.<br><br>
 `;
 };
 
-module.exports = { passwordLinkEmail, otpEmail, mail, verifyEmail };
+module.exports = { passwordLinkEmail, verificationEmail, mail, verifyEmail };

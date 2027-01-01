@@ -17,9 +17,7 @@ const addRequirementValidation = (body) => {
 
 const updateRequirementValidation = (body) => {
   const { requirement } = body.params;
-  const { title } = body.body;
   validateId(requirement, "requirement missing or invalid .");
-  validateField(title, "requirement title missing !!");
 };
 const reviewRequirementValidation = (req) => {
   const { status } = req.body;

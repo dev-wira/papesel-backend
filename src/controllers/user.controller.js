@@ -2,8 +2,8 @@ const {
   sign_up,
   create_client,
   log_in,
-  verify_otp,
-  resend_otp,
+  verify,
+  resend_verification_link,
   forget_password,
   reset_password,
   delete_client,
@@ -39,10 +39,9 @@ const getMe = async (req, res) => {
   });
 };
 
-const verifyOtp = async (req, res) => {
-  verifyOTPValidation(req.body);
-  const { email, code } = req.body;
-  const { token, message, role } = await verify_otp(email, code);
+const verifyMe = async (req, res) => {
+  const { token: vtoken } = req.params;
+  const { token, message, role } = await verify(vtoken);
   setCookie(res, token);
   return success(res, 200, message, { role });
 };
@@ -67,10 +66,10 @@ const createClient = async (req, res) => {
   });
 };
 
-const resendOTP = async (req, res) => {
+const resendVerificationLink = async (req, res) => {
   const email = req.query.email;
   verifyEmail(email);
-  const { message } = await resend_otp(email);
+  const { message } = await resend_verification_link(email);
   return success(res, 200, message);
 };
 
@@ -114,13 +113,13 @@ const getMyClients = async (req, res) => {
 
 module.exports = {
   signUp,
-  verifyOtp,
+  verifyMe,
   logIn,
   logOut,
   createClient,
   forgetPassword,
   resetPassword,
-  resendOTP,
+  resendVerificationLink,
   deleteClient,
   getMyClients,
   getMe,

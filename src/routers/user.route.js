@@ -12,6 +12,7 @@ const {
   logOut,
   getMyClients,
   getMe,
+  verifyMe,
 } = require("../controllers/user.controller");
 const { asyncHandler } = require("../utils/asyncHandler");
 const { userAuth } = require("../middlewares/userAuth");
@@ -57,7 +58,7 @@ router.post(
  * @swagger
  * /user/verify:
  *   post:
- *     summary: Verify OTP and activate the account
+ *     summary: Verify link and activate the account
  *     tags: [User]
  *     requestBody:
  *       required: true
@@ -78,7 +79,11 @@ router.post(
  *       400:
  *         description: Invalid or expired OTP
  */
-router.post("/verify", rateLimiter("verify", 60, 3), asyncHandler(verifyOtp));
+router.post(
+  "/verify/:token",
+  rateLimiter("verify", 60, 3),
+  asyncHandler(verifyMe),
+);
 
 /**
  * @swagger
