@@ -2,17 +2,15 @@ const express = require("express");
 const router = express.Router();
 const {
   signUp,
-  verifyOtp,
   logIn,
   createClient,
-  resendOTP,
   forgetPassword,
   resetPassword,
-  deleteClient,
   logOut,
   getMyClients,
   getMe,
   verifyMe,
+  resendVerificationLink,
 } = require("../controllers/user.controller");
 const { asyncHandler } = require("../utils/asyncHandler");
 const { userAuth } = require("../middlewares/userAuth");
@@ -155,9 +153,9 @@ router.get("/me", userAuth, getMe);
 
 /**
  * @swagger
- * /user/resend-otp:
+ * /user/resend-verification-link:
  *   get:
- *     summary: Resend OTP to a user's email
+ *     summary: Resend an account verification link
  *     tags: [User]
  *     parameters:
  *       - in: query
@@ -168,14 +166,14 @@ router.get("/me", userAuth, getMe);
  *         example: rahul@example.com
  *     responses:
  *       200:
- *         description: OTP resent
+ *         description: Verification link sent
  *       400:
  *         description: Email not found or cooldown active
  */
 router.get(
-  "/resend-otp",
-  rateLimiter("resend-otp", 2 * 60, 3),
-  asyncHandler(resendOTP),
+  "/resend-verification-link",
+  rateLimiter("resend-verification-link", 2 * 60, 3),
+  asyncHandler(resendVerificationLink),
 );
 
 /**
@@ -236,39 +234,6 @@ router.patch(
   "/update-password/:token",
   rateLimiter("update-password", 60, 3),
   asyncHandler(resetPassword),
-);
-
-/**
- * @swagger
- * /user/delete-client/{client}:
- *   delete:
- *     summary: Delete a client invited by the authenticated dev
- *     tags: [User]
- *     security:
- *       - cookieAuth: []
- *     parameters:
- *       - in: path
- *         name: client
- *         schema:
- *           type: string
- *         required: true
- *         description: Client's user ID
- *     responses:
- *       200:
- *         description: Client deleted
- *       400:
- *         description: No such client exists
- *       401:
- *         description: Unauthorized
- *       403:
- *         description: Only devs can perform this action
- */
-router.delete(
-  "/delete-client/:client",
-  userAuth,
-  requireRole("dev"),
-  rateLimiter("delete-client", 60, 10, (req) => req._id),
-  asyncHandler(deleteClient),
 );
 
 /**

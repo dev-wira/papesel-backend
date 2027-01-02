@@ -193,20 +193,6 @@ const reset_password = async (token, password) => {
   return { message: "Password changed successfully", user: updatedUser.id };
 };
 
-const delete_client = async (client, developer) => {
-  const exists = await prisma.user.findUnique({
-    where: {
-      id: client,
-      role: "client",
-      ownerDeveloper: developer,
-    },
-  });
-  if (!exists) throw new appError(400, "No client found to delete");
-
-  await prisma.user.delete({ where: { id: exists.id } });
-  return { message: "Client deleted", data: { CLIENT_NAME: exists.name } };
-};
-
 const get_my_clients = async (developer) => {
   const clients = await prisma.user.findMany({
     where: {
@@ -231,6 +217,5 @@ module.exports = {
   resend_verification_link,
   forget_password,
   reset_password,
-  delete_client,
   get_my_clients,
 };

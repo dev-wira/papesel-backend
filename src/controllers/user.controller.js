@@ -6,14 +6,12 @@ const {
   resend_verification_link,
   forget_password,
   reset_password,
-  delete_client,
   get_my_clients,
 } = require("../services/userServices");
 const { success } = require("../utils/responses");
 const {
   createClientValidation,
   logInValidation,
-  verifyOTPValidation,
   signUpValidation,
 } = require("../validators/userValidators");
 const { setCookie } = require("../utils/cookieHandler");
@@ -88,14 +86,6 @@ const resetPassword = async (req, res) => {
   return success(res, 200, message, { data: user.id });
 };
 
-const deleteClient = async (req, res) => {
-  const { client } = req.params;
-  const developer = req.user._id;
-  validateId(client, "client id missing or invalid .");
-  const deletedClient = await delete_client(client, developer);
-  return success(res, 200, deletedClient.message, deletedClient.data);
-};
-
 const logOut = async (req, res) => {
   res.clearCookie("auth_token", {
     httpOnly: true,
@@ -120,7 +110,6 @@ module.exports = {
   forgetPassword,
   resetPassword,
   resendVerificationLink,
-  deleteClient,
   getMyClients,
   getMe,
 };
