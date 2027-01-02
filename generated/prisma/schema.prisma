@@ -1,0 +1,96 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  dev
+  client
+}
+
+enum ProjectStatus {
+  active
+  completed
+  on_hold   @map("on-hold")
+}
+
+enum RequirementStatus {
+  pending
+  approved
+  rejected
+}
+
+model User {
+  id       String  @id @default(uuid()) @db.Uuid
+  email    String  @unique
+  name     String?
+  password String
+  role     Role    @default(dev)
+  verified Boolean @default(false)
+
+  ownerDeveloper String? @db.Uuid
+  ownedBy        User?   @relation("OwnedBy", fields: [ownerDeveloper], references: [id])
+  ownedUsers     User[]  @relation("OwnedBy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  devProjects Project[] @relation("ofDev")
+
+  clientProjects Project[] @relation("ofClient")
+}
+
+model Project {
+  id   String @id @default(uuid()) @db.Uuid
+  name String
+
+  client   String @db.Uuid
+  ofClient User   @relation("ofClient", fields: [client], references: [id])
+
+  description String?
+  createdAt   DateTime      @default(now())
+  status      ProjectStatus @default(active)
+
+  createdBy String @db.Uuid
+  ofDev     User   @relation("ofDev", fields: [createdBy], references: [id])
+
+  requirements Requirement[] @relation("ofProject")
+}
+
+model Requirement {
+  id String @id @default(uuid()) @db.Uuid
+
+  project   String  @db.Uuid
+  ofProject Project @relation("ofProject", fields: [project], references: [id])
+
+  title       String
+  description String?
+  status      RequirementStatus @default(pending)
+  reviewNote  String?
+  changedAt   DateTime          @default(now())
+
+  versions RequirementVersion[] @relation("ofRequirement")
+}
+
+model RequirementVersion {
+  id String @id @default(uuid()) @db.Uuid
+
+  requirement   String      @db.Uuid
+  ofRequirement Requirement @relation("ofRequirement", fields: [requirement], references: [id])
+
+  title       String
+  version     Int               @default(1)
+  description String?
+  status      RequirementStatus @default(pending)
+  reviewNote  String?
+  createdAt   DateTime          @default(now())
+}
